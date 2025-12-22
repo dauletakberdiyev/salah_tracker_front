@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prayer Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.3.4/dist/vue.global.prod.js"></script>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            padding: 16px;
+            min-height: 100vh;
+        }
+
+        #app {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 24px;
+            padding: 16px 0;
+        }
+
+        .header h1 {
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.7;
+        }
+
+        .stats-card {
+            background: var(--tg-theme-secondary-bg-color, #f0f0f0);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+
+        .total-missed {
+            text-align: center;
+            margin-bottom: 16px;
+        }
+
+        .total-missed-number {
+            font-size: 48px;
+            font-weight: 700;
+            color: var(--tg-theme-button-color, #0088cc);
+        }
+
+        .total-missed-label {
+            font-size: 14px;
+            opacity: 0.7;
+            margin-top: 4px;
+        }
+
+        .prayer-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .prayer-item {
+            background: var(--tg-theme-bg-color, #ffffff);
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        .prayer-info {
+            flex: 1;
+        }
+
+        .prayer-name {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .prayer-count {
+            font-size: 14px;
+            opacity: 0.7;
+        }
+
+        .prayer-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 44px;
+            min-height: 44px;
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        .btn-add {
+            background: var(--tg-theme-button-color, #0088cc);
+            color: var(--tg-theme-button-text-color, #ffffff);
+        }
+
+        .btn-subtract {
+            background: #34c759;
+            color: white;
+        }
+
+        .btn-subtract:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            font-size: 16px;
+            opacity: 0.7;
+        }
+
+        .error {
+            background: #ff3b30;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            text-align: center;
+        }
+
+        .success-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 16px 24px;
+            border-radius: 12px;
+            font-size: 16px;
+            z-index: 1000;
+            animation: fadeIn 0.3s, fadeOut 0.3s 1.7s;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, -60%);
+            }
+
+            to {
+                opacity: 1;
+                transform: translate(-50%, -50%);
+            }
+        }
+
+        @keyframes fadeOut {
+            from {
+                opacity: 1;
+            }
+
+            to {
+                opacity: 0;
+            }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+        }
+
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+        }
+
+        .empty-state-title {
+            font-size: 20px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .empty-state-text {
+            font-size: 14px;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>
+                <span>🕌</span>
+                Prayer Tracker
+            </h1>
+            <p>Track your prayers with ease</p>
+        </div>
+
+        <div v-if="error" class="error">
+            {{ error }}
+        </div>
+
+        <div v-if="loading" class="loading">
+            Loading your prayers...
+        </div>
+
+        <template v-else>
+            <div class="stats-card">
+                <div class="total-missed">
+                    <div class="total-missed-number">{{ totalMissed }}</div>
+                    <div class="total-missed-label">Total Missed Prayers</div>
+                </div>
+
+                <div v-if="totalMissed === 0" class="empty-state">
+                    <div class="empty-state-icon">✨</div>
+                    <div class="empty-state-title">Alhamdulillah!</div>
+                    <div class="empty-state-text">You have no missed prayers</div>
+                </div>
+            </div>
+
+            <div class="prayer-list">
+                <div v-for="prayer in prayers" :key="prayer.name" class="prayer-item">
+                    <div class="prayer-info">
+                        <div class="prayer-name">{{ prayer.name }}</div>
+                        <div class="prayer-count">{{ prayer.count }} missed</div>
+                    </div>
+                    <div class="prayer-actions">
+                        <button @click="addPrayer(prayer.key)" class="btn btn-add">
+                            +
+                        </button>
+                        <button @click="subtractPrayer(prayer.key)" class="btn btn-subtract"
+                            :disabled="prayer.count === 0">
+                            −
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <div v-if="showSuccess" class="success-message">
+            {{ successMessage }}
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+        const { createClient } = supabase;
+
+        createApp({
+            data() {
+                return {
+                    prayers: [
+                        { name: 'Fajr', key: 'fajr', count: 0 },
+                        { name: 'Dhuhr', key: 'dhuhr', count: 0 },
+                        { name: 'Asr', key: 'asr', count: 0 },
+                        { name: 'Maghrib', key: 'maghrib', count: 0 },
+                        { name: 'Isha', key: 'isha', count: 0 }
+                    ],
+                    loading: true,
+                    error: null,
+                    showSuccess: false,
+                    successMessage: '',
+                    userId: null,
+                    supabase: null
+                };
+            },
+            computed: {
+                totalMissed() {
+                    return this.prayers.reduce((sum, prayer) => sum + prayer.count, 0);
+                }
+            },
+            async mounted() {
+                // Initialize Telegram Web App
+                if (window.Telegram?.WebApp) {
+                    const tg = window.Telegram.WebApp;
+                    tg.ready();
+                    tg.expand();
+
+                    // Get user ID from Telegram
+                    this.userId = tg.initDataUnsafe?.user?.id;
+
+                    // Set theme colors
+                    document.body.style.background = tg.themeParams.bg_color || '#ffffff';
+                }
+
+                // Initialize Supabase
+                const SUPABASE_URL = 'https://jysozaqyfzbjkdvspmqw.supabase.co';
+                const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp5c296YXF5ZnpiamtkdnNwbXF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYzNzUzOTAsImV4cCI6MjA4MTk1MTM5MH0.N_A6IniCV9oAtUuGb5YwG4X-AQ0T66xhwvDLHJs3Who';
+                this.supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+                // Load user data
+                await this.loadData();
+            },
+            methods: {
+                async loadData() {
+                    try {
+                        this.loading = true;
+                        this.error = null;
+
+                        if (!this.userId) {
+                            // For testing outside Telegram
+                            this.userId = 123456789;
+                        }
+
+                        // Get user data
+                        const { data, error } = await this.supabase
+                            .from('prayer_tracker')
+                            .select('*')
+                            .eq('user_id', this.userId)
+                            .single();
+
+                        if (error && error.code === 'PGRST116') {
+                            // User doesn't exist, create new record
+                            await this.initUser();
+                        } else if (error) {
+                            throw error;
+                        } else {
+                            // Update prayer counts
+                            this.prayers.forEach(prayer => {
+                                prayer.count = data[prayer.key] || 0;
+                            });
+                        }
+                    } catch (err) {
+                        this.error = 'Failed to load data: ' + err.message;
+                        console.error(err);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                async initUser() {
+                    const newUser = {
+                        user_id: this.userId,
+                        fajr: 0,
+                        dhuhr: 0,
+                        asr: 0,
+                        maghrib: 0,
+                        isha: 0
+                    };
+
+                    const { error } = await this.supabase
+                        .from('prayer_tracker')
+                        .insert(newUser);
+
+                    if (error) throw error;
+                },
+
+                async addPrayer(prayerKey) {
+                    try {
+                        const prayer = this.prayers.find(p => p.key === prayerKey);
+                        const newCount = prayer.count + 1;
+
+                        const { error } = await this.supabase
+                            .from('prayer_tracker')
+                            .update({ [prayerKey]: newCount })
+                            .eq('user_id', this.userId);
+
+                        if (error) throw error;
+
+                        prayer.count = newCount;
+                        this.showSuccessMessage(`Added 1 missed ${prayer.name}`);
+
+                        // Haptic feedback
+                        if (window.Telegram?.WebApp) {
+                            window.Telegram.WebApp.HapticFeedback.impactOccurred('medium');
+                        }
+                    } catch (err) {
+                        this.error = 'Failed to update: ' + err.message;
+                    }
+                },
+
+                async subtractPrayer(prayerKey) {
+                    try {
+                        const prayer = this.prayers.find(p => p.key === prayerKey);
+                        if (prayer.count === 0) return;
+
+                        const newCount = prayer.count - 1;
+
+                        const { error } = await this.supabase
+                            .from('prayer_tracker')
+                            .update({ [prayerKey]: newCount })
+                            .eq('user_id', this.userId);
+
+                        if (error) throw error;
+
+                        prayer.count = newCount;
+                        this.showSuccessMessage(`Completed 1 ${prayer.name} prayer 🤲`);
+
+                        // Haptic feedback
+                        if (window.Telegram?.WebApp) {
+                            window.Telegram.WebApp.HapticFeedback.notificationOccurred('success');
+                        }
+                    } catch (err) {
+                        this.error = 'Failed to update: ' + err.message;
+                    }
+                },
+
+                showSuccessMessage(message) {
+                    this.successMessage = message;
+                    this.showSuccess = true;
+                    setTimeout(() => {
+                        this.showSuccess = false;
+                    }, 2000);
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+
+</html>
