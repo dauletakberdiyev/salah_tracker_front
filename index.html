@@ -258,12 +258,12 @@
                         <div class="prayer-count">{{ prayer.count }} missed</div>
                     </div>
                     <div class="prayer-actions">
-                        <button @click="addPrayer(prayer.key)" class="btn btn-add">
-                            +
-                        </button>
                         <button @click="subtractPrayer(prayer.key)" class="btn btn-subtract"
                             :disabled="prayer.count === 0">
                             −
+                        </button>
+                        <button @click="addPrayer(prayer.key)" class="btn btn-add">
+                            +
                         </button>
                     </div>
                 </div>
